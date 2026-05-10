@@ -242,22 +242,35 @@ describe('Path safety validation', () => {
   });
 
   test('Should normalize paths correctly', async () => {
-    // Create a file with double slashes to test normalization
-    const testPath = 'media//double//slash//test.jpg';
-    const normalizedPath = 'media/double/slash/test.jpg';
+    const uniqueFile = `normalize-${process.pid}-${Date.now()}.jpg`;
+    const testPath = `media//double//slash//${uniqueFile}`;
+    const normalizedPath = `media/double/slash/${uniqueFile}`;
+    const sourcePath = path.join(ROOTPATH, normalizedPath);
+    let result;
 
-    // Process should succeed with normalized path
-    const result = await imageProcessor(testPath, 12, 12);
-    expect(result).toBeTruthy();
+    await fs.mkdir(path.dirname(sourcePath), { recursive: true });
+    await sharp({
+      create: {
+        width: 24,
+        height: 24,
+        channels: 3,
+        background: { r: 180, g: 180, b: 180 }
+      }
+    })
+      .jpeg()
+      .toFile(sourcePath);
 
-    // Clean up
-    await fs.unlink(path.join(ROOTPATH, normalizedPath));
-
-    // Try to remove directories (may fail if not empty, which is fine)
     try {
-      await fs.rmdir(dirPath);
-    } catch (error) {
-      // Ignore errors
+      // Process should succeed with normalized path
+      result = await imageProcessor(testPath, 12, 12);
+      expect(result).toBeTruthy();
+    } finally {
+      await fs.rm(sourcePath, { force: true });
+      if (result?.path) {
+        await fs.rm(result.path, { force: true });
+      }
+      await fs.rmdir(path.dirname(sourcePath)).catch(() => {});
+      await fs.rmdir(path.dirname(path.dirname(sourcePath))).catch(() => {});
     }
   });
 
